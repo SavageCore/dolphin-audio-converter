@@ -227,11 +227,17 @@ def probe_codec(filepath: str) -> str | None:
 
 
 # ─── ffmpeg codec args ────────────────────────────────────────────────────────
-def build_ffmpeg_args(fmt: str, quality: str) -> list:
+def build_ffmpeg_args(fmt: str, quality: str, input_codec: str | None = None) -> list:
     if fmt == "mp3":
+        args = ["-codec:a", "libmp3lame"]
         if re.match(r"^V\d$", quality):
-            return ["-codec:a", "libmp3lame", "-q:a", quality[1:]]
-        return ["-codec:a", "libmp3lame", "-b:a", quality]
+            args += ["-q:a", quality[1:]]
+        else:
+            args += ["-b:a", quality]
+        if input_codec == "flac":
+            # Keep all attached pictures, excluding ordinary video streams (V).
+            args += ["-map", "0:a:0", "-map", "0:v?", "-map", "-0:V?", "-c:v", "copy"]
+        return args
     if fmt == "ogg":
         q = quality[1:] if quality.startswith("Q") else "6"
         return ["-codec:a", "libvorbis", "-q:a", q]
@@ -364,7 +370,6 @@ def warn_if_lossy(input_codec: str | None, output_fmt: str) -> bool:
 
 # ─── Conversion ───────────────────────────────────────────────────────────────
 def convert_files(files: list, fmt: str, quality: str):
-    ffmpeg_args = build_ffmpeg_args(fmt, quality)
     total = len(files)
     errors = []
     done = 0
@@ -406,6 +411,7 @@ def convert_files(files: list, fmt: str, quality: str):
         os.close(prog_fd)
 
         duration = get_duration(filepath)
+        ffmpeg_args = build_ffmpeg_args(fmt, quality, input_codec)
 
         cmd = (
             [
